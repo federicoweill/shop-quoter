@@ -1,0 +1,219 @@
+{
+  "workHours": {
+    "day": 8,
+    "week": 40
+  },
+  "defaultWarrantyPercentage": 25,
+  "fteOptions": [
+    {
+      "label": "1/8",
+      "value": 0.125
+    },
+    {
+      "label": "1/4",
+      "value": 0.25
+    },
+    {
+      "label": "1/2",
+      "value": 0.5
+    },
+    {
+      "label": "3/4",
+      "value": 0.75
+    },
+    {
+      "label": "1",
+      "value": 1
+    }
+  ],
+  "projectTypes": [
+    {
+      "id": "large-client-development",
+      "name": "Desarrollo Grandes Clientes"
+    },
+    {
+      "id": "common-client-development",
+      "name": "Desarrollo Clientes Com"
+    },
+    {
+      "id": "big-client-audits",
+      "name": "Big Clients Audits"
+    },
+    {
+      "id": "mid-client-a",
+      "name": "Mid Client A"
+    }
+  ],
+  "resources": [
+    {
+      "id": "alejandro-gadea",
+      "name": "Alejandro Gadea",
+      "rates": {
+        "large-client-development": 110,
+        "common-client-development": 92,
+        "big-client-audits": 143,
+        "mid-client-a": 119
+      }
+    },
+    {
+      "id": "franco-luque",
+      "name": "Franco Luque",
+      "rates": {
+        "large-client-development": 110,
+        "common-client-development": 92,
+        "big-client-audits": 143,
+        "mid-client-a": 119
+      }
+    },
+    {
+      "id": "ignacio-dopazo",
+      "name": "Ignacio Dopazo",
+      "rates": {
+        "large-client-development": 70,
+        "common-client-development": 58,
+        "big-client-audits": 91,
+        "mid-client-a": 76
+      }
+    },
+    {
+      "id": "valentino-cerutti",
+      "name": "Valentino Cerutti",
+      "rates": {
+        "large-client-development": 103,
+        "common-client-development": 86,
+        "big-client-audits": 134,
+        "mid-client-a": 112
+      }
+    },
+    {
+      "id": "nicolas-luduena",
+      "name": "Nicolas Ludueña",
+      "rates": {
+        "large-client-development": 103,
+        "common-client-development": 86,
+        "big-client-audits": 134,
+        "mid-client-a": 112
+      }
+    },
+    {
+      "id": "agustin-osiecki",
+      "name": "Agustin Osiecki",
+      "rates": {
+        "large-client-development": 70,
+        "common-client-development": 58,
+        "big-client-audits": 91,
+        "mid-client-a": 76
+      }
+    },
+    {
+      "id": "francisco-zavalla",
+      "name": "Francisco Zavalla",
+      "rates": {
+        "large-client-development": 70,
+        "common-client-development": 58,
+        "big-client-audits": 91,
+        "mid-client-a": 76
+      }
+    },
+    {
+      "id": "benjamin-martinez",
+      "name": "Benjamin Martinez",
+      "rates": {
+        "large-client-development": 70,
+        "common-client-development": 58,
+        "big-client-audits": 91,
+        "mid-client-a": 76
+      }
+    },
+    {
+      "id": "pedro-sanchez",
+      "name": "Pedro Sanchez",
+      "rates": {
+        "large-client-development": 103,
+        "common-client-development": 86,
+        "big-client-audits": 134,
+        "mid-client-a": 112
+      }
+    },
+    {
+      "id": "francisco-joray",
+      "name": "Francisco Joray",
+      "rates": {
+        "large-client-development": 70,
+        "common-client-development": 58,
+        "big-client-audits": 91,
+        "mid-client-a": 76
+      }
+    },
+    {
+      "id": "sara-kim",
+      "name": "Sara Kim",
+      "rates": {
+        "large-client-development": 70,
+        "common-client-development": 58,
+        "big-client-audits": 91,
+        "mid-client-a": 76
+      }
+    },
+    {
+      "id": "lola-aimar",
+      "name": "Lola Aimar",
+      "rates": {
+        "large-client-development": 70,
+        "common-client-development": 58,
+        "big-client-audits": 91,
+        "mid-client-a": 76
+      }
+    },
+    {
+      "id": "sofia-bobbiesi",
+      "name": "Sofia Bobbiesi",
+      "rates": {
+        "large-client-development": 70,
+        "common-client-development": 58,
+        "big-client-audits": 91,
+        "mid-client-a": 76
+      }
+    },
+    {
+      "id": "felipe-sasdelli",
+      "name": "Felipe Sasdelli",
+      "rates": {
+        "large-client-development": 70,
+        "common-client-development": 58,
+        "big-client-audits": 91,
+        "mid-client-a": 76
+      }
+    },
+    {
+      "id": "marco-nardelli.",
+      "name": "Marco Nardelli",
+      "rates": {
+        "large-client-development": 70,
+        "common-client-development": 58,
+        "big-client-audits": 91,
+        "mid-client-a": 76
+      }
+    },
+    {
+      "id": "emmanuel-gunther",
+      "name": "Emmanuel Gunther",
+      "rates": {
+        "large-client-development": 103,
+        "common-client-development": 86,
+        "big-client-audits": 134,
+        "mid-client-a": 112
+      }
+    },
+    {
+      "id": "santiago-carmuega",
+      "name": "Santiago Carmuega",
+      "rates": {
+        "large-client-development": 120,
+        "common-client-development": 100,
+        "big-client-audits": 156,
+        "mid-client-a": 130
+      }
+    }
+  ]
+}
