@@ -17,8 +17,8 @@ type FteOptionConfig = { label: string; value: number };
 type ProjectTypeConfig = { id: string; name: string };
 type ResourceConfig = { id: string; name: string; rates: Record<string, number> };
 
-// Extends BudgetScenario with per-scenario project type selection
-type ScenarioState = BudgetScenario & { projectTypeId: string };
+// Extends BudgetScenario with UI-only scenario settings
+type ScenarioState = BudgetScenario & { projectTypeId: string; discountPercentage: number };
 
 // Custom resources are budget-level and saved to localStorage
 type CustomResource = {
@@ -51,7 +51,7 @@ const BTN_GHOST =
 const BTN_DANGER =
   "inline-flex items-center justify-center border border-zinc-800/90 bg-zinc-950/35 hover:border-rose-500/50 hover:bg-rose-500/10 text-rose-300 px-3 py-1.5 rounded-md text-sm transition-colors";
 const CARD =
-  "rounded-2xl border border-zinc-800/90 bg-zinc-950/70 shadow-xl shadow-black/20";
+  "rounded-lg border border-zinc-700/90 bg-zinc-950/85 shadow-xl shadow-black/25";
 const CARD_PADDED = CARD + " p-5";
 const SECTION_LABEL =
   "text-[10px] uppercase tracking-[0.18em] text-zinc-500 font-semibold";
@@ -81,6 +81,53 @@ function totalBillableHours(assignments: BudgetResourceAssignment[]): number {
     (sum, a) => sum + calculateBillableHours(a.timeAmount, a.timeUnit, a.fte),
     0
   );
+}
+
+function clampNumber(value: string, min: number, fallback: number): number {
+  const next = Number(value);
+  if (!Number.isFinite(next)) return fallback;
+  return Math.max(min, next);
+}
+
+function calculateDiscountedScenarioSummary(
+  scenario: ScenarioState,
+  resourceRates: Record<string, number>
+) {
+  const baseSummary = calculateScenarioSummary(scenario, scenario.projectTypeId, resourceRates);
+  const discountPercentage = Math.max(0, Number(scenario.discountPercentage) || 0);
+  const discountAmount = baseSummary.subtotal * (discountPercentage / 100);
+  const discountedSubtotal = baseSummary.subtotal - discountAmount;
+  const warrantyAmount = discountedSubtotal * (scenario.warrantyPercentage / 100);
+  const total = discountedSubtotal + warrantyAmount;
+
+  return {
+    subtotal: baseSummary.subtotal,
+    discountPercentage,
+    discountAmount,
+    discountedSubtotal,
+    warrantyAmount,
+    total,
+  };
+}
+
+function normalizeAssignment(a: BudgetResourceAssignment): BudgetResourceAssignment {
+  return {
+    ...a,
+    timeAmount: Math.max(1, Number(a.timeAmount) || 1),
+    fte: Number(a.fte) || 1,
+  };
+}
+
+function normalizeScenario(src: ScenarioState | null | undefined, fallback: ScenarioState) {
+  if (!src) return fallback;
+  return {
+    ...fallback,
+    ...src,
+    projectTypeId: src.projectTypeId ?? fallback.projectTypeId,
+    warrantyPercentage: Math.max(0, Number(src.warrantyPercentage) || 0),
+    discountPercentage: Math.max(0, Number(src.discountPercentage) || 0),
+    assignments: (src.assignments ?? []).map(normalizeAssignment),
+  };
 }
 
 function cloneScenario(src: ScenarioState, name: BudgetScenario["name"]): ScenarioState {
@@ -139,7 +186,7 @@ function ScenarioBlock({
   };
 
   const addedIds = new Set(scenario.assignments.map((a) => a.resourceId));
-  const summary = calculateScenarioSummary(scenario, scenario.projectTypeId, resourceRates);
+  const summary = calculateDiscountedScenarioSummary(scenario, resourceRates);
 
   const getResourceName = (resourceId: string): string =>
     resources.find((r) => r.id === resourceId)?.name ??
@@ -236,7 +283,7 @@ function ScenarioBlock({
                 {fmt.format(summary.total)}
               </p>
               <p className="mt-1 text-xs text-zinc-500">
-                Includes {scenario.warrantyPercentage}% warranty
+                After {summary.discountPercentage}% discount + {scenario.warrantyPercentage}% warranty
               </p>
             </div>
 
@@ -257,6 +304,22 @@ function ScenarioBlock({
                 </select>
               </label>
               <label className="flex items-center gap-2">
+                <span className={FIELD_LABEL}>Discount %</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.1"
+                  value={scenario.discountPercentage}
+                  onChange={(e) =>
+                    onChange({
+                      ...scenario,
+                      discountPercentage: clampNumber(e.target.value, 0, 0),
+                    })
+                  }
+                  className={`${INPUT} w-20 text-right tabular-nums`}
+                />
+              </label>
+              <label className="flex items-center gap-2">
                 <span className={FIELD_LABEL}>Warranty %</span>
                 <input
                   type="number"
@@ -264,7 +327,10 @@ function ScenarioBlock({
                   step="0.1"
                   value={scenario.warrantyPercentage}
                   onChange={(e) =>
-                    onChange({ ...scenario, warrantyPercentage: Number(e.target.value) || 0 })
+                    onChange({
+                      ...scenario,
+                      warrantyPercentage: clampNumber(e.target.value, 0, 0),
+                    })
                   }
                   className={`${INPUT} w-20 text-right tabular-nums`}
                 />
@@ -279,11 +345,52 @@ function ScenarioBlock({
         </div>
       </div>
 
-      <div className="p-5 space-y-5">
+      <div className="p-5 space-y-6 bg-zinc-900/20">
+        {/* Add resource from config */}
+        <div className="rounded-lg border border-zinc-700/80 bg-zinc-950/70 p-4 shadow-inner shadow-black/10">
+          <p className={`${SECTION_LABEL} mb-3`}>Add resource</p>
+          <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+            <select
+              value={selectedResourceId}
+              onChange={(e) => onSelectedResourceIdChange(e.target.value)}
+              className={`${SELECT} flex-1`}
+              style={SELECT_ARROW_BG}
+            >
+              <option value="">— Select a resource —</option>
+              <optgroup label="Team">
+                {resources.map((r) => (
+                  <option key={r.id} value={r.id} disabled={addedIds.has(r.id)}>
+                    {r.name}
+                    {addedIds.has(r.id) ? " (added)" : ""}
+                  </option>
+                ))}
+              </optgroup>
+              {customResources.length > 0 && (
+                <optgroup label="Custom">
+                  {customResources.map((r) => (
+                    <option key={r.id} value={r.id} disabled={addedIds.has(r.id)}>
+                      {r.name}
+                      {addedIds.has(r.id) ? " (added)" : ""}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            <button
+              type="button"
+              onClick={handleAdd}
+              className={BTN_PRIMARY}
+              disabled={!selectedResourceId || addedIds.has(selectedResourceId)}
+            >
+              Add resource
+            </button>
+          </div>
+        </div>
+
         {/* Resource table */}
-        <div className="-mx-5 overflow-x-auto border-y border-zinc-800/70 bg-zinc-950/25">
+        <div className="-mx-5 overflow-x-auto border-y border-zinc-700/90 bg-zinc-950/55">
           <table className="w-full text-sm">
-            <thead className="bg-zinc-950/55">
+            <thead className="bg-zinc-900/80">
               <tr className="text-left text-zinc-500">
                 <th className="py-2.5 pl-5 pr-3 font-medium uppercase text-[10px] tracking-wider">
                   Resource
@@ -316,7 +423,7 @@ function ScenarioBlock({
                     colSpan={8}
                     className="py-8 text-center text-zinc-500 italic border-t border-zinc-800/70"
                   >
-                    No resources yet. Add one below.
+                    No resources yet. Add one above.
                   </td>
                 </tr>
               )}
@@ -335,11 +442,13 @@ function ScenarioBlock({
                     <td className="py-2.5 px-3">
                       <input
                         type="number"
-                        min={0}
+                        min={1}
                         step="0.25"
                         value={a.timeAmount}
                         onChange={(e) =>
-                          updateAssignment(index, { timeAmount: Number(e.target.value) || 0 })
+                          updateAssignment(index, {
+                            timeAmount: clampNumber(e.target.value, 1, 1),
+                          })
                         }
                         className={`${INPUT} w-20 text-right tabular-nums`}
                       />
@@ -398,46 +507,8 @@ function ScenarioBlock({
           </table>
         </div>
 
-        {/* Add resource from config */}
-        <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
-          <select
-            value={selectedResourceId}
-            onChange={(e) => onSelectedResourceIdChange(e.target.value)}
-            className={`${SELECT} flex-1`}
-            style={SELECT_ARROW_BG}
-          >
-            <option value="">— Select a resource —</option>
-            <optgroup label="Team">
-              {resources.map((r) => (
-                <option key={r.id} value={r.id} disabled={addedIds.has(r.id)}>
-                  {r.name}
-                  {addedIds.has(r.id) ? " (added)" : ""}
-                </option>
-              ))}
-            </optgroup>
-            {customResources.length > 0 && (
-              <optgroup label="Custom">
-                {customResources.map((r) => (
-                  <option key={r.id} value={r.id} disabled={addedIds.has(r.id)}>
-                    {r.name}
-                    {addedIds.has(r.id) ? " (added)" : ""}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-          <button
-            type="button"
-            onClick={handleAdd}
-            className={BTN_PRIMARY}
-            disabled={!selectedResourceId || addedIds.has(selectedResourceId)}
-          >
-            Add resource
-          </button>
-        </div>
-
         {/* Custom resources */}
-        <div className="border-t border-zinc-800/80 pt-4 space-y-3">
+        <div className="rounded-lg border border-zinc-700/80 bg-zinc-950/60 p-4 space-y-3">
           <p className={SECTION_LABEL}>Custom resources</p>
 
           {customResources.length > 0 && (
@@ -497,13 +568,24 @@ function ScenarioBlock({
         </div>
 
         {/* Totals */}
-        <div className="flex justify-end pt-2">
+        <div className="flex justify-end pt-1">
           <dl
-            className={`w-full max-w-md rounded-lg border border-zinc-800/90 bg-gradient-to-br ${scenarioPanelAccent} to-zinc-950 p-4 grid grid-cols-2 gap-y-1.5 text-sm shadow-inner shadow-black/20`}
+            className={`w-full max-w-md rounded-lg border border-zinc-700/90 bg-gradient-to-br ${scenarioPanelAccent} to-zinc-950 p-4 grid grid-cols-2 gap-y-1.5 text-sm shadow-inner shadow-black/20`}
           >
             <dt className="text-zinc-400">Subtotal</dt>
             <dd className="text-right tabular-nums text-zinc-200">
               {fmt.format(summary.subtotal)}
+            </dd>
+            <dt className="text-zinc-400">
+              Discount{" "}
+              <span className="text-zinc-500">({summary.discountPercentage}%)</span>
+            </dt>
+            <dd className="text-right tabular-nums text-zinc-200">
+              -{fmt.format(summary.discountAmount)}
+            </dd>
+            <dt className="text-zinc-400">Discounted subtotal</dt>
+            <dd className="text-right tabular-nums text-zinc-200">
+              {fmt.format(summary.discountedSubtotal)}
             </dd>
             <dt className="text-zinc-400">
               Warranty{" "}
@@ -520,6 +602,10 @@ function ScenarioBlock({
               className={`text-right tabular-nums text-2xl font-semibold tracking-tight ${scenarioAccent}`}
             >
               {fmt.format(summary.total)}
+            </dd>
+            <dt className="text-zinc-400">Total billable hours</dt>
+            <dd className="text-right tabular-nums text-zinc-200">
+              {totalBillableHours(scenario.assignments).toFixed(2)}
             </dd>
           </dl>
         </div>
@@ -541,6 +627,7 @@ const initialState: PersistedState = {
     name: "Recommended",
     projectTypeId: defaultProjectTypeId,
     warrantyPercentage: ratesConfig.defaultWarrantyPercentage ?? 25,
+    discountPercentage: 0,
     assignments: [],
   },
   minScenario: null,
@@ -566,6 +653,7 @@ export default function Home() {
   const isLoaded = useRef(false);
 
   // Restore from localStorage after mount (avoids SSR hydration mismatch)
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -575,15 +663,20 @@ export default function Home() {
         setProjectName(saved.projectName ?? initialState.projectName);
         setNotes(saved.notes ?? initialState.notes);
         setCustomResources(saved.customResources ?? initialState.customResources);
-        setScenario(saved.scenario ?? initialState.scenario);
-        setMinScenario(saved.minScenario ?? initialState.minScenario);
-        setMaxScenario(saved.maxScenario ?? initialState.maxScenario);
+        setScenario(normalizeScenario(saved.scenario, initialState.scenario));
+        setMinScenario(
+          saved.minScenario ? normalizeScenario(saved.minScenario, initialState.scenario) : null
+        );
+        setMaxScenario(
+          saved.maxScenario ? normalizeScenario(saved.maxScenario, initialState.scenario) : null
+        );
       } catch {
         // corrupted data — ignore and start fresh
       }
     }
     isLoaded.current = true;
   }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Autosave on every change, but only after the initial load has run
   useEffect(() => {
@@ -657,10 +750,10 @@ export default function Home() {
           ...buildResourceRates(s.projectTypeId),
           ...Object.fromEntries(customResources.map((r) => [r.id, r.hourlyRate])),
         };
-        const sum = calculateScenarioSummary(s, s.projectTypeId, rates);
+        const sum = calculateDiscountedScenarioSummary(s, rates);
         const hrs = totalBillableHours(s.assignments).toFixed(2);
         lines.push(
-          `${label}: Subtotal ${fmt.format(sum.subtotal)} | Warranty ${fmt.format(sum.warrantyAmount)} | Total ${fmt.format(sum.total)} | ${hrs} billable hrs`
+          `${label}: Subtotal ${fmt.format(sum.subtotal)} | Discount ${sum.discountPercentage}% (-${fmt.format(sum.discountAmount)}) | Discounted subtotal ${fmt.format(sum.discountedSubtotal)} | Warranty ${fmt.format(sum.warrantyAmount)} | Total ${fmt.format(sum.total)} | ${hrs} billable hrs`
         );
       }
     }
@@ -670,11 +763,12 @@ export default function Home() {
         ...buildResourceRates(s.projectTypeId),
         ...Object.fromEntries(customResources.map((r) => [r.id, r.hourlyRate])),
       };
-      const sum = calculateScenarioSummary(s, s.projectTypeId, rates);
+      const sum = calculateDiscountedScenarioSummary(s, rates);
       const ptName = projectTypes.find((p) => p.id === s.projectTypeId)?.name ?? s.projectTypeId;
 
       lines.push("", sep, label.toUpperCase(), sep);
       lines.push(`Project type: ${ptName}`);
+      lines.push(`Discount: ${sum.discountPercentage}%`);
       lines.push(`Warranty: ${s.warrantyPercentage}%`);
 
       if (s.assignments.length === 0) {
@@ -694,6 +788,8 @@ export default function Home() {
 
       lines.push("");
       lines.push(`Subtotal:           ${fmt.format(sum.subtotal)}`);
+      lines.push(`Discount (${sum.discountPercentage}%):   -${fmt.format(sum.discountAmount)}`);
+      lines.push(`Discounted subtotal: ${fmt.format(sum.discountedSubtotal)}`);
       lines.push(`Warranty (${s.warrantyPercentage}%):    ${fmt.format(sum.warrantyAmount)}`);
       lines.push(`Total:              ${fmt.format(sum.total)}`);
       lines.push(`Total billable hrs: ${totalBillableHours(s.assignments).toFixed(2)}`);
@@ -714,7 +810,7 @@ export default function Home() {
       ...buildResourceRates(scenario.projectTypeId),
       ...Object.fromEntries(customResources.map((r) => [r.id, r.hourlyRate])),
     };
-    return calculateScenarioSummary(scenario, scenario.projectTypeId, rates);
+    return calculateDiscountedScenarioSummary(scenario, rates);
   }, [scenario, customResources]);
 
   const minSummary = useMemo(() => {
@@ -723,7 +819,7 @@ export default function Home() {
       ...buildResourceRates(minScenario.projectTypeId),
       ...Object.fromEntries(customResources.map((r) => [r.id, r.hourlyRate])),
     };
-    return calculateScenarioSummary(minScenario, minScenario.projectTypeId, rates);
+    return calculateDiscountedScenarioSummary(minScenario, rates);
   }, [minScenario, customResources]);
 
   const maxSummary = useMemo(() => {
@@ -732,7 +828,7 @@ export default function Home() {
       ...buildResourceRates(maxScenario.projectTypeId),
       ...Object.fromEntries(customResources.map((r) => [r.id, r.hourlyRate])),
     };
-    return calculateScenarioSummary(maxScenario, maxScenario.projectTypeId, rates);
+    return calculateDiscountedScenarioSummary(maxScenario, rates);
   }, [maxScenario, customResources]);
 
   const addMinScenario = () => {
@@ -947,6 +1043,32 @@ export default function Home() {
                   </tr>
                   <tr className="transition-colors hover:bg-zinc-900/55">
                     <td className="border-r border-zinc-800/80 px-5 py-3 font-medium text-zinc-400">
+                      Discount
+                    </td>
+                    {comparisonRows.map(({ label, summary }) => (
+                      <td
+                        key={label}
+                        className="border-r border-zinc-800/80 px-4 py-3 tabular-nums text-zinc-200 last:border-r-0"
+                      >
+                        {summary.discountPercentage}% (-{fmt.format(summary.discountAmount)})
+                      </td>
+                    ))}
+                  </tr>
+                  <tr className="transition-colors hover:bg-zinc-900/55">
+                    <td className="border-r border-zinc-800/80 px-5 py-3 font-medium text-zinc-400">
+                      Discounted subtotal
+                    </td>
+                    {comparisonRows.map(({ label, summary }) => (
+                      <td
+                        key={label}
+                        className="border-r border-zinc-800/80 px-4 py-3 tabular-nums text-zinc-200 last:border-r-0"
+                      >
+                        {fmt.format(summary.discountedSubtotal)}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr className="transition-colors hover:bg-zinc-900/55">
+                    <td className="border-r border-zinc-800/80 px-5 py-3 font-medium text-zinc-400">
                       Warranty
                     </td>
                     {comparisonRows.map(({ label, summary }) => (
@@ -996,7 +1118,7 @@ export default function Home() {
                         {assignments.length}
                       </td>
                     ))}
-                    </tr>
+                  </tr>
                 </tbody>
               </table>
             </div>
